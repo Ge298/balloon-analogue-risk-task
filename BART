@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>气球风险任务实验</title>
+
+<style>
+body { font-family: Arial; text-align: center; }
+
+/* ===== 指导语UI ===== */
+.main-box {
+  width: 700px;
+  margin: 30px auto;
+}
+
+.text-box {
+  padding: 20px;
+  border: 2px solid #ccc;
+  border-radius: 10px;
+  background-color: #f9f9f9;
+  text-align: left;
+  line-height: 1.8;
+  font-size: 18px;
+}
+
+.operation-box {
+  margin-top: 20px;
+  padding: 15px;
+  border: 2px solid #66a3ff;
+  border-radius: 10px;
+  background-color: #eef6ff;
+  text-align: center;
+  font-size: 18px;
+  line-height: 2;
+  font-weight: bold;
+}
+
+/* ===== 实验UI ===== */
+#balloon-area {
+  width: 500px;
+  height: 500px;
+  margin: 20px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+#balloon, #fixation {
+  position: absolute;
+}
+
+#balloon {
+  width: 100px;
+  height: 180px;
+  display: none;
+}
+
+#fixation {
+  font-size: 48px;
+  font-weight: bold;
+  display: none;
+}
+
+#score {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  font-size: 20px;
+  margin-top: 10px;
+}
+
+#trial-counter {
+  margin: 10px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<!-- Step1 -->
+<div id="step1">
+<h2>欢迎参与心理学实验,请输入参与者编号:</h2>
+<input id="subID"><br><br>
+<button onclick="nextStep1()">下一步</button>
+</div>
+
+<!-- Step2 -->
+<div id="step2" style="display:none;">
+
+  <div class="main-box">
+
+    <div class="text-box">
+      <p>
+      在这个任务中，你将看见一个气球。<br>
+
+      你的目标是尽可能赚取更多的积分。<br>
+      按 F 键 给气球充气，每按一次会使气球变大，并获得积分。<br>
+      但是，气球可能在任意一次充气时爆炸，如果爆炸，那么本轮所获得积分将全部失去。<br>
+      你可以在任意时候按 J 键 停止充气并收集当前积分，这样这些积分会安全加入你的总得分。<br>
+
+      <strong>本实验将根据你的最终总积分，提供额外现金奖励。</strong><br>
+      <strong>积分越高，奖励通常越高。积分最高获得泡泡马特盲盒一个</strong><br><br>
+
+      练习阶段用于熟悉操作规则，不计入正式实验总分。<br>
+      请在正式实验中尽量获得更高积分。
+      </p >
+    </div>
+
+    <div class="operation-box">
+      操作方式<br><br>
+      F —— 充气（增加收益，同时增加风险）<br>
+      J —— 收集（锁定当前积分）
+    </div>
+
+  </div>
+
+  <br>
+  <button onclick="nextStep2()">下一步</button>
+
+</div>
+
+<!-- Step3 -->
+<div id="step3" style="display:none">
+<h2>是否同意参加实验？</h2>
+<button onclick="agree()">是</button>
+<button onclick="disagree()">否</button>
+</div>
+
+<!-- Step4 -->
+<div id="step4" style="display:none">
+<h2>开始练习</h2>
+<button onclick="startExperiment()">开始</button>
+</div>
+
+<!-- 练习结束提示（关键改动） -->
+<div id="practiceEnd" style="display:none">
+<h2>练习结束</h2>
+<p>你已完成练习，请点击进入正式实验</p >
+<button onclick="startFormal()">开始正式实验</button>
+</div>
+
+<!-- 实验 -->
+<div id="experiment" style="display:none">
+
+<div id="score">
+<div>临时积分: <span id="tempScore">0</span></div>
+<div>总积分: <span id="totalScore">0</span></div>
+</div>
+
+<div id="trial-counter"></div>
+
+<div id="balloon-area">
+<div id="fixation">+</div>
+<img id="balloon" src="balloon.png">
+</div>
+
+<p>F = 充气 ｜ J = 收集</p >
+
+</div>
+
+<!-- 结束 -->
+<div id="end" style="display:none">
+<h2>实验结束</h2>
+<p id="finalText"></p >
+
+<button id="downloadCSV">下载指标数据</button>
+<br><br>
+<button id="downloadTimeCSV">下载时间数据</button>
+</div>
+
+<script>
+
+// ===== 基本变量 =====
+let subID = "";
+let phase = "practice";
+
+let trialIndex = 0;
+let trialTotal = 5;
+
+const practiceTotal = 5;
+const formalTotal = 40;
+
+let tempScore = 0;
+let totalScore = 0;
+let pumpCount = 0;
+let balloonSize = 1;
+
+const pumpIncrease = 0.04;
+
+let trialStartTime = 0;
+let expStartTime = 0;
+let explosionPoint = 0;
+
+let totalScore_practice = 0;
+let totalScore_formal = 0;
+
+let trialData = [];
+let keyData = [];
+
+let keyPressed = false;
+
+// ===== 步骤 =====
+function nextStep1(){
+  subID = document.getElementById("subID").value;
+  if(!subID){alert("请输入编号");return;}
+  document.getElementById("step1").style.display="none";
+  document.getElementById("step2").style.display="block";
+}
+
+function nextStep2(){
+  document.getElementById("step2").style.display="none";
+  document.getElementById("step3").style.display="block";
+}
+
+function agree(){
+  document.getElementById("step3").style.display="none";
+  document.getElementById("step4").style.display="block";
+}
+
+function disagree(){
+  alert("实验结束");
+}
+
+// ===== 开始练习 =====
+function startExperiment(){
+
+  document.documentElement.requestFullscreen();
+
+  expStartTime = Date.now();
+
+  phase = "practice";
+  trialTotal = practiceTotal;
+  trialIndex = 0;
+
+  document.getElementById("step4").style.display="none";
+  document.getElementById("experiment").style.display="block";
+
+  nextTrial();
+}
+
+// ===== 正式实验 =====
+function startFormal(){
+
+  phase="formal";
+  trialTotal = formalTotal;
+  trialIndex = 0;
+
+  totalScore = 0;
+  tempScore = 0;
+
+  document.getElementById("practiceEnd").style.display="none";
+  document.getElementById("experiment").style.display="block";
+
+  nextTrial();
+}
+
+// ===== 核心试次 =====
+function nextTrial(){
+
+  if(trialIndex >= trialTotal){
+
+    if(phase==="practice"){
+      document.getElementById("experiment").style.display="none";
+      document.getElementById("practiceEnd").style.display="block";
+      return;
+    }
+
+    if(phase==="formal"){
+      endExperiment();
+      return;
+    }
+  }
+
+  tempScore = 0;
+  pumpCount = 0;
+  balloonSize = 1;
+
+  explosionPoint = Math.floor(Math.random()*32)+1;
+
+  updateUI();
+
+  document.getElementById("balloon").style.display="none";
+  document.getElementById("fixation").style.display="block";
+
+  setTimeout(()=>{
+    document.getElementById("fixation").style.display="none";
+    document.getElementById("balloon").style.display="block";
+
+    trialStartTime = performance.now();
+
+    document.addEventListener("keydown", keyHandler);
+
+  },1000);
+}
+
+// ===== 按键 =====
+function keyHandler(e){
+
+  if(!["f","F","j","J"].includes(e.key)) return;
+  if(e.repeat) return;
+  if(keyPressed) return;
+
+  keyPressed = true;
+
+  let rt = performance.now() - trialStartTime;
+
+  keyData.push({
+    subID,phase,trial:trialIndex+1,
+    key:e.key,rt:rt.toFixed(2),
+    time:Date.now()
+  });
+
+  if(e.key==="f"||e.key==="F"){
+
+    balloonSize *= (1 + pumpIncrease);
+    let balloon = document.getElementById("balloon");
+    balloon.style.transform = `scale(${balloonSize})`;
+
+    pumpCount++;
+    tempScore += 5;
+
+    updateUI();
+
+    if(pumpCount >= explosionPoint){
+
+      let balloon = document.getElementById("balloon");
+      balloon.src = "explode.png";
+      balloon.style.transform = "scale(1)";
+
+      document.removeEventListener("keydown", keyHandler);
+
+      setTimeout(()=>{
+        saveTrial(rt,1);
+
+        setTimeout(()=>{
+          resetBalloon();
+          trialIndex++;
+          nextTrial();
+        },1500);
+
+      },50);
+    }
+  }
+
+  if(e.key==="j"||e.key==="J"){
+
+    if(phase==="practice"){
+      totalScore_practice += tempScore;
+      totalScore = totalScore_practice;
+    }else{
+      totalScore_formal += tempScore;
+      totalScore = totalScore_formal;
+    }
+
+    saveTrial(rt,0);
+
+    document.removeEventListener("keydown", keyHandler);
+
+    resetBalloon();
+
+    trialIndex++;
+    nextTrial();
+  }
+}
+
+document.addEventListener("keyup", ()=>{ keyPressed=false; });
+
+// ===== 保存 =====
+function saveTrial(rt,exploded){
+  trialData.push({
+    subID,phase,trial:trialIndex+1,
+    pumpCount,exploded,totalScore,
+    explosionPoint,
+    rt:rt.toFixed(2)
+  });
+}
+
+// ===== UI =====
+function updateUI(){
+  document.getElementById("tempScore").innerText=tempScore;
+  document.getElementById("totalScore").innerText=totalScore;
+  document.getElementById("trial-counter").innerText=
+    `${phase} ${trialIndex+1}/${trialTotal}`;
+}
+
+function resetBalloon(){
+  let balloon = document.getElementById("balloon");
+  balloon.src="balloon.png";
+  balloon.style.transform = "scale(1)";
+}
+
+// ===== 结束 =====
+function endExperiment(){
+
+  let totalTime = Date.now()-expStartTime;
+
+  document.getElementById("experiment").style.display="none";
+  document.getElementById("end").style.display="block";
+
+  document.getElementById("finalText").innerText =
+    `总积分：${totalScore} ｜ 总时间：${(totalTime/1000).toFixed(2)}秒`;
+
+  let csv1=`TotalTime(s),${(totalTime/1000).toFixed(2)}\n`;
+  csv1+= "subID,phase,trial,pump,exploded,totalScore,explosionPoint,rt\n";
+
+  trialData.forEach(d=>{
+    csv1+=`${d.subID},${d.phase},${d.trial},${d.pumpCount},${d.exploded},${d.totalScore},${d.explosionPoint},${d.rt}\n`;
+  });
+
+  document.getElementById("downloadCSV").onclick=()=>{
+    let a=document.createElement("a");
+    a.href=encodeURI("data:text/csv;charset=utf-8,"+csv1);
+    a.download=`trial_${subID}_${Date.now()}.csv`;
+    a.click();
+  };
+
+  let csv2="subID,phase,trial,key,rt,time\n";
+
+  keyData.forEach(d=>{
+    csv2+=`${d.subID},${d.phase},${d.trial},${d.key},${d.rt},${d.time}\n`;
+  });
+
+  document.getElementById("downloadTimeCSV").onclick=()=>{
+    let a=document.createElement("a");
+    a.href=encodeURI("data:text/csv;charset=utf-8,"+csv2);
+    a.download=`time_${subID}_${Date.now()}.csv`;
+    a.click();
+  };
+}
+
+</script>
+
+</body>
+</html>
